@@ -23,6 +23,7 @@ O projeto foi desenvolvido com foco em boas práticas de desenvolvimento backend
 - **Spring Security** — autenticação e autorização.
 - **JWT (JSON Web Token)** — autenticação baseada em tokens.
 - **BCrypt** — criptografia de senhas.
+- **Spring Boot Mail** — envio de e-mails para recuperação de senha.
 - **PostgreSQL 16** — banco de dados relacional.
 - **Flyway** — versionamento e gerenciamento de migrations.
 - **Spring Cache** — abstração para gerenciamento de cache.
@@ -45,6 +46,8 @@ O projeto foi desenvolvido com foco em boas práticas de desenvolvimento backend
 - Criação automática do administrador inicial.
 - Senhas armazenadas com BCrypt.
 - Autorização baseada em três perfis: `ADMIN`, `ATENDENTE` e `CLIENTE`.
+- Solicitação de recuperação de senha por e-mail.
+- Redefinição de senha por meio de token temporário.
 
 ### Veículos e categorias
 - Cadastro de veículos.
@@ -82,11 +85,23 @@ O projeto foi desenvolvido com foco em boas práticas de desenvolvimento backend
 - Validação dos dados recebidos pela API.
 - Tratamento padronizado de erros.
 - Proteção de senhas com BCrypt.
+- Geração de tokens de recuperação com valores aleatórios e seguros.
+- Armazenamento apenas do hash SHA-256 dos tokens.
+- Validade dos tokens limitada a 15 minutos.
+- Utilização única dos tokens de recuperação.
 - Monitoramento da aplicação com Spring Boot Actuator.
 - Exposição controlada de indicadores de saúde, informações e métricas.
 - Proteção dos endpoints de monitoramento com autenticação JWT, exceto o health.
 
 ## Regras de negócio
+
+### Recuperação de senha
+- A recuperação pode ser solicitada por usuários ativos.
+- A solicitação invalida tokens de recuperação anteriores do usuário.
+- Cada token possui validade de 15 minutos.
+- O token só pode ser utilizado uma vez.
+- Tokens inexistentes, expirados ou já utilizados são rejeitados.
+- A nova senha é armazenada utilizando BCrypt.
 
 ### Veículos
 - Veículos inativos não podem receber novas reservas.
@@ -175,6 +190,8 @@ Todos os endpoints exigem autenticação JWT, exceto os endpoints de autenticaç
 |---|---|---|---|
 | POST | `/api/auth/login` | Realizar login | Público |
 | POST | `/api/auth/cadastro` | Cadastrar cliente | Público |
+| POST | `/api/auth/recuperar-senha` | Solicitar recuperação de senha por e-mail | Público |
+| POST | `/api/auth/redefinir-senha` | Redefinir senha utilizando token | Público |
 
 ### Clientes — `/api/clientes`
 
@@ -289,11 +306,40 @@ export JWT_SECRET="$(openssl rand -base64 32)"
 export ADMIN_EMAIL='admin@locadora.com'
 export ADMIN_PASSWORD='sua_senha_forte'
 export ADMIN_NAME='Administrador'
+export MAIL_USERNAME='seu_email@gmail.com'
+export MAIL_PASSWORD='sua_senha_de_app'
+export FRONTEND_URL='http://localhost:4200'
 ```
 
 O valor de `DB_PASSWORD` deve ser exatamente igual ao conteúdo de `secrets/postgres_password.txt`.
 
 A variável `JWT_SECRET` deve conter uma chave Base64 gerada aleatoriamente. Gere a chave uma vez e reutilize o mesmo valor nas próximas inicializações. Se gerar uma nova chave, os tokens emitidos anteriormente deixarão de ser válidos.
+
+### Configurar o envio de e-mails
+
+A aplicação utiliza o SMTP do Gmail para enviar os links de recuperação de senha.
+
+Configure as seguintes propriedades no `application.properties`:
+
+```properties
+spring.mail.host=smtp.gmail.com
+spring.mail.port=587
+spring.mail.username=${MAIL_USERNAME}
+spring.mail.password=${MAIL_PASSWORD}
+spring.mail.properties.mail.smtp.auth=true
+spring.mail.properties.mail.smtp.starttls.enable=true
+```
+
+- `MAIL_USERNAME`: endereço de e-mail utilizado para envio.
+- `MAIL_PASSWORD`: senha de aplicativo do Gmail.
+- `FRONTEND_URL`: endereço base do frontend, utilizado para montar o link de redefinição de senha. O padrão é `http://localhost:4200`.
+
+**Importante:** para utilizar o Gmail, gere uma senha de aplicativo na sua conta Google. Não utilize sua senha pessoal nem versione credenciais no Git.
+
+O link enviado por e-mail aponta para a rota `/redefinir-senha?token=TOKEN`. O frontend deve implementar essa rota para permitir que o usuário informe a nova senha.
+
+A validade do token é configurada pela propriedade `app.password-reset.token-expiration-minutes`, cujo valor padrão no projeto é 15 minutos.
+
 
 ### 3. Iniciar PostgreSQL e Redis
 
