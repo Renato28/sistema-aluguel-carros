@@ -4,6 +4,7 @@ import br.com.aluguelcarros.dto.CadastroClienteRequest;
 import br.com.aluguelcarros.dto.LoginRequest;
 import br.com.aluguelcarros.dto.LoginResponse;
 import br.com.aluguelcarros.service.AuthService;
+import br.com.aluguelcarros.service.RecuperacaoSenhaService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -25,6 +26,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @MockitoBean
+    private RecuperacaoSenhaService recuperacaoSenhaService;
 
     @Test
     void deveRealizarLoginComSucesso() throws Exception {
