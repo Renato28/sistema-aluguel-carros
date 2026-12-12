@@ -376,4 +376,132 @@ class AuthControllerTest {
 
         verifyNoInteractions(authService);
     }
+
+    @Test
+    void deveSolicitarRecuperacaoDeSenhaComSucesso() throws Exception {
+
+        mockMvc.perform(post("/api/auth/recuperar-senha")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                            "email": "cliente@email.com"
+                        }
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mensagem")
+                        .value("Se o e-mail estiver cadastrado, você receberá as instruções para recuperar a senha."));
+        verify(recuperacaoSenhaService).solicitarRecuperacao("cliente@email.com");
+
+    }
+
+    @Test
+    void deveRetornarBadRequestQuandoEmailEstiverAusenteNaRecuperacao() throws Exception {
+
+        mockMvc.perform(post("/api/auth/recuperar-senha")
+            .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {}
+                        """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(recuperacaoSenhaService);
+    }
+
+    @Test
+    void deveRetornarBadRequestQuandoEmailForInvalidoNaRecuperacao() throws Exception {
+
+        mockMvc.perform(post("/api/auth/recuperar-senha")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                        {
+                            "email": "email-invalido"
+                        }
+                        """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(recuperacaoSenhaService);
+    }
+
+    @Test
+    void deveRedefinirSenhaComSucesso() throws Exception {
+
+        mockMvc.perform(post("/api/auth/redefinir-senha")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                            "token": "token-teste",
+                            "novaSenha": "novaSenha123"
+                        }
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mensagem")
+                        .value("Senha redefinida com sucesso"));
+
+        verify(recuperacaoSenhaService)
+                .redefinirSenha("token-teste", "novaSenha123");
+    }
+
+    @Test
+    void deveRetornarBadRequestQuandoTokenEstiverAusenteNaRedefinicao() throws Exception {
+
+        mockMvc.perform(post("/api/auth/redefinir-senha")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                        {
+                            "novaSenha": "novaSenha123"
+                        }
+                        """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(recuperacaoSenhaService);
+    }
+
+    @Test
+    void deveRetornarBadRequestQuandoNovaSenhaEstiverAusenteNaRedefinicao() throws Exception {
+
+        mockMvc.perform(post("/api/auth/redefinir-senha")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                        {
+                            "token": "token-teste"
+                        }
+                        """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(recuperacaoSenhaService);
+    }
+
+    @Test
+    void deveRetornarBadRequestQuandoNovaSenhaTiverMenosDeSeisCaracteresNaRedefinicao() throws Exception {
+
+        mockMvc.perform(post("/api/auth/redefinir-senha")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                        {
+                            "token": "token-teste",
+                            "novaSenha": "12345"
+                        }
+                        """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(recuperacaoSenhaService);
+    }
+
+    @Test
+    void deveRetornarBadRequestQuandoNovaSenhaUltrapassarCemCaracteresNaRedefinicao() throws Exception {
+
+        String senha = "A".repeat(101);
+
+        mockMvc.perform(post("/api/auth/redefinir-senha")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                        {
+                            "token": "token-teste",
+                            "novaSenha": "%s"
+                        }
+                        """.formatted(senha)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(recuperacaoSenhaService);
+    }
 }
