@@ -3,8 +3,11 @@ package br.com.aluguelcarros.service;
 import br.com.aluguelcarros.entity.TokenRecuperacaoSenha;
 import br.com.aluguelcarros.entity.Usuario;
 import br.com.aluguelcarros.exception.TokenRecuperacaoInvalidoException;
+import br.com.aluguelcarros.exception.UsuarioNaoEncontradoException;
 import br.com.aluguelcarros.repository.TokenRecuperacaoSenhaRepository;
 import br.com.aluguelcarros.repository.UsuarioRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +32,7 @@ public class RecuperacaoSenhaService {
     private final long expiracaoTokenMinutos;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final Logger log = LoggerFactory.getLogger(RecuperacaoSenhaService.class);
 
 
     public RecuperacaoSenhaService(UsuarioRepository usuarioRepository,
@@ -49,53 +53,63 @@ public class RecuperacaoSenhaService {
     @Transactional
     public void solicitarRecuperacao(String email) {
 
-        usuarioRepository.findByEmailAndAtivoTrue(email)
-                .ifPresent(usuario -> {
+        log.info("Solicitação de recuperação de senha recebida.");
 
-                    tokenRecuperacaoSenhaRepository.deleteAllByUsuarioId(usuario.getId());
+        var usuario = usuarioRepository.findByEmailAndAtivoTrue(email)
+                .orElseThrow(() -> new UsuarioNaoEncontradoException(
+                        "Usuário não encontrado ou inativo."
+                ));
 
-                    byte[] bytes = new byte[32];
-                    SECURE_RANDOM.nextBytes(bytes);
+        // 2. Remove tokens anteriores
+        tokenRecuperacaoSenhaRepository.deleteAllByUsuarioId(usuario.getId());
 
-                    String token = Base64.getUrlEncoder()
-                            .withoutPadding()
-                            .encodeToString(bytes);
+        // 3. Gera um token seguro
+        byte[] bytes = new byte[32];
+        SECURE_RANDOM.nextBytes(bytes);
 
-                    OffsetDateTime agora = OffsetDateTime.now();
+        String token = Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(bytes);
 
-                    TokenRecuperacaoSenha tokenRecuperacao = new TokenRecuperacaoSenha();
+        OffsetDateTime agora = OffsetDateTime.now();
 
-                    tokenRecuperacao.setUsuario(usuario);
-                    tokenRecuperacao.setTokenHash(gerarHash(token));
-                    tokenRecuperacao.setCriadoEm(agora);
-                    tokenRecuperacao.setExpiraEm(
-                            agora.plusMinutes(expiracaoTokenMinutos)
-                    );
+        // 4. Cria o token de recuperação
+        TokenRecuperacaoSenha tokenRecuperacao = new TokenRecuperacaoSenha();
 
-                    tokenRecuperacaoSenhaRepository.save(tokenRecuperacao);
+        tokenRecuperacao.setUsuario(usuario);
+        tokenRecuperacao.setTokenHash(gerarHash(token));
+        tokenRecuperacao.setCriadoEm(agora);
+        tokenRecuperacao.setExpiraEm(
+                agora.plusMinutes(expiracaoTokenMinutos)
+        );
 
-                    String link = frontendUrl + "/redefinir-senha?token=" + token;
+        tokenRecuperacaoSenhaRepository.save(tokenRecuperacao);
 
-                    String mensagem = """
-                        Olá!
+        // 5. Monta o link de redefinição
+        String link = frontendUrl + "/redefinir-senha?token=" + token;
 
-                        Recebemos uma solicitação para redefinir sua senha.
+        String mensagem = """
+            Olá!
 
-                        Para criar uma nova senha, acesse o link abaixo:
+            Recebemos uma solicitação para redefinir sua senha.
 
-                        %s
+            Para criar uma nova senha, acesse o link abaixo:
 
-                        Este link expira em %d minutos.
+            %s
 
-                        Se você não solicitou a redefinição, ignore este e-mail.
-                        """.formatted(link, expiracaoTokenMinutos);
+            Este link expira em %d minutos.
 
-                    emailService.enviarEmail(
-                            usuario.getEmail(),
-                            "Recuperação de senha",
-                            mensagem
-                    );
-                });
+            Se você não solicitou a redefinição, ignore este e-mail.
+            """.formatted(link, expiracaoTokenMinutos);
+
+        // 6. Envia o e-mail
+        emailService.enviarEmail(
+                usuario.getEmail(),
+                "Recuperação de senha",
+                mensagem
+        );
+
+        log.info("E-mail de recuperação enviado com sucesso.");
     }
 
     @Transactional
